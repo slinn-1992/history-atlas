@@ -1,0 +1,79 @@
+0 HEAD
+1 SOUR History Atlas Prototype
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME John /Smith/
+1 SEX M
+1 BIRT
+2 DATE 4 JUL 1790
+2 PLAC Boston, Massachusetts, USA
+1 RESI
+2 DATE 1815
+2 PLAC Philadelphia, Pennsylvania, USA
+1 RESI
+2 DATE 1830
+2 PLAC Cincinnati, Ohio, USA
+1 DEAT
+2 DATE 12 MAR 1862
+2 PLAC St. Louis, Missouri, USA
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Mary /Johnson/
+1 SEX F
+1 BIRT
+2 DATE 1795
+2 PLAC London, England
+1 RESI
+2 DATE 1815
+2 PLAC Philadelphia, Pennsylvania, USA
+1 DEAT
+2 DATE 1860
+2 PLAC St. Louis, Missouri, USA
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME James /Smith/
+1 SEX M
+1 BIRT
+2 DATE 1820
+2 PLAC Philadelphia, Pennsylvania, USA
+1 RESI
+2 DATE 1850
+2 PLAC Chicago, Illinois, USA
+1 DEAT
+2 DATE 1890
+2 PLAC San Francisco, California, USA
+1 FAMC @F1@
+0 @I4@ INDI
+1 NAME Anne /Smith/
+1 SEX F
+1 BIRT
+2 DATE 1823
+2 PLAC Cincinnati, Ohio, USA
+1 DEAT
+2 DATE 1900
+2 PLAC Denver, Colorado, USA
+1 FAMC @F1@
+0 @I5@ INDI
+1 NAME Heinrich /Mueller/
+1 SEX M
+1 BIRT
+2 DATE 1775
+2 PLAC Munich, Germany
+1 RESI
+2 DATE 1805
+2 PLAC Vienna, Austria
+1 DEAT
+2 DATE 1840
+2 PLAC Paris, France
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @I4@
+1 MARR
+2 DATE 1815
+2 PLAC Philadelphia, Pennsylvania, USA
+0 TRLR

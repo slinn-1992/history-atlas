@@ -1,0 +1,16 @@
+palace: D:\Storage Libraries\Documents\Projects\worldatlas\memory
+wing: worldatlas
+rooms:
+- name: data
+  description: Files from data/
+  keywords:
+  - data
+  - data
+- name: memory
+  description: Files from memory/
+  keywords:
+  - memory
+  - memory
+- name: general
+  description: Files that don't fit other rooms
+  keywords: []
