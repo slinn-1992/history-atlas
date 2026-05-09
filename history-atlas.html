@@ -4,6 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#40a0ff" />
+<meta name="description" content="Explore thousands of historical events, empires, and people across time and space — from 3000 BCE to today. An interactive historical world map built with Leaflet and Wikidata." />
+<meta property="og:title" content="History Atlas — Interactive Historical World Map" />
+<meta property="og:description" content="Explore thousands of historical events, empires, and people across time and space. Navigate the timeline, load live data from Wikidata and Wikipedia, and switch to a 3D globe view." />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/World_map_-_low_resolution.svg/1200px-World_map_-_low_resolution.svg.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="History Atlas — Interactive Historical World Map" />
+<meta name="twitter:description" content="Navigate 5,000 years of history on an interactive globe. Load live data from Wikidata, Wikipedia, EONET, and USGS." />
 <link rel="manifest" href="/manifest.json" />
 <title>History Atlas</title>
 <style>
@@ -470,6 +478,18 @@
     pointer-events: none;
     animation: trail-ring 1.1s ease-out forwards;
   }
+  /* Welcome / intro overlay */
+  #welcome-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); z-index:9500; align-items:center; justify-content:center; padding:16px; }
+  #welcome-overlay.visible { display:flex; }
+  #welcome-panel { background:var(--panel); border:1px solid rgba(64,160,255,0.3); border-radius:12px; padding:32px 36px; max-width:480px; width:100%; box-shadow:0 0 60px rgba(64,160,255,0.12); }
+  #welcome-panel h1 { margin:0 0 4px; font-size:26px; font-weight:700; color:#fff; letter-spacing:-0.5px; }
+  #welcome-panel .welcome-sub { font-size:13px; color:var(--accent); margin-bottom:20px; letter-spacing:.5px; }
+  #welcome-panel p { font-size:13px; color:var(--muted); line-height:1.6; margin:0 0 20px; }
+  #welcome-panel ul { margin:0 0 24px; padding-left:18px; font-size:13px; color:var(--muted); line-height:1.8; }
+  #welcome-panel ul li strong { color:var(--text); }
+  #welcome-start-btn { display:block; width:100%; padding:12px; background:var(--accent); color:#0f1419; border:none; border-radius:6px; font-size:15px; font-weight:700; cursor:pointer; letter-spacing:.3px; transition:opacity .15s; }
+  #welcome-start-btn:hover { opacity:.88; }
+  .welcome-footer { margin-top:14px; font-size:10px; color:rgba(255,255,255,0.3); text-align:center; }
   /* Keyboard shortcut overlay */
   #kb-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:9000; align-items:center; justify-content:center; }
   #kb-overlay.visible { display:flex; }
@@ -602,6 +622,23 @@
 
   <main>
     <div id="map"></div>
+  <div id="welcome-overlay">
+    <div id="welcome-panel">
+      <h1>🌍 History Atlas</h1>
+      <div class="welcome-sub">Interactive Historical World Map</div>
+      <p>Explore thousands of historical events, people, empires, and migrations across time and space — from 3000 BCE to the present day.</p>
+      <ul>
+        <li><strong>Navigate time</strong> — drag the timeline or use ← → to step through history</li>
+        <li><strong>Discover events</strong> — click any marker to inspect it; open Inspector for full detail</li>
+        <li><strong>Load live data</strong> — pull from Wikidata, Wikipedia, EONET, USGS, and more</li>
+        <li><strong>3D Earth view</strong> — switch to CesiumJS globe in the Camera panel</li>
+        <li><strong>Export</strong> — download visible events as GeoJSON, KML, or CSV</li>
+      </ul>
+      <button id="welcome-start-btn">Start Exploring →</button>
+      <div class="welcome-footer">Press <strong>?</strong> anytime for keyboard shortcuts · Built with Leaflet, CesiumJS &amp; Wikidata</div>
+    </div>
+  </div>
+
   <div id="kb-overlay">
     <div id="kb-panel">
       <h3>⌨ Keyboard shortcuts</h3>
@@ -7009,6 +7046,43 @@ if (surpriseBtn) {
     }
   });
 }
+
+// --- Welcome overlay ---------------------------------------------------
+(function () {
+  const WELCOMED_KEY = 'history-atlas:welcomed';
+  const overlay = document.getElementById('welcome-overlay');
+  const startBtn = document.getElementById('welcome-start-btn');
+  if (!overlay) return;
+
+  function dismiss() {
+    overlay.classList.remove('visible');
+    try { localStorage.setItem(WELCOMED_KEY, '1'); } catch (_) {}
+    // Auto-trigger a modest Wikidata fetch so the map feels alive on first visit
+    try {
+      const alreadyHasExternal = world.entities.events.some(e => e.refs && e.refs.source && e.refs.source !== 'bundled');
+      if (!alreadyHasExternal) {
+        setTimeout(() => {
+          const reloadBtn = document.getElementById('src-reload-btn');
+          // Pre-check Wikidata so there's something to fetch
+          const wdCb = document.getElementById('src-wikidata');
+          if (wdCb && !wdCb.checked) wdCb.checked = true;
+          if (reloadBtn) reloadBtn.click();
+        }, 800);
+      }
+    } catch (_) {}
+  }
+
+  if (startBtn) startBtn.addEventListener('click', dismiss);
+  overlay.addEventListener('click', e => { if (e.target === overlay) dismiss(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('visible')) dismiss(); });
+
+  // Show on first visit; skip if already seen
+  try {
+    if (!localStorage.getItem(WELCOMED_KEY)) overlay.classList.add('visible');
+  } catch (_) {
+    overlay.classList.add('visible');
+  }
+})();
 
 // --- Geolocate Me --------------------------------------------------------
 const geolocateBtn = document.getElementById('geolocate-btn');
