@@ -6386,10 +6386,10 @@ applyHash();
 window.addEventListener('hashchange', () => { applyHash(); kernel.mark('derived'); kernel.step(); });
 
 // ── Starred events ─────────────────────────────────────────────────────────────
+let _showStarredOnly = false;
 const STAR_PREFIX = 'ha:star:';
 function isStarred(evId) { try { return !!localStorage.getItem(STAR_PREFIX + (evId||'')); } catch(_) { return false; } }
 function toggleStar(evId) { try { if (isStarred(evId)) localStorage.removeItem(STAR_PREFIX + evId); else localStorage.setItem(STAR_PREFIX + evId, '1'); } catch(_) {} }
-let _showStarredOnly = false;
 // ── end Starred events ─────────────────────────────────────────────────────────────
 // -- Event notes
 const NOTE_PREFIX = 'ha:note:';

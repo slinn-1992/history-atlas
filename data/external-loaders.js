@@ -1723,7 +1723,7 @@ SELECT ?event ?eventLabel ?date ?coord WHERE {
       {id:'gvp-pinatubo-1991',   title:'Mount Pinatubo Eruption',       year:1991,  lat:15.13,   lon:120.35,  cat:'disaster', desc:'Second largest 20th-century eruption', source:'gvp'},
       {id:'gvp-eyjafjallajokull',title:'Eyjafjallajokull Eruption',     year:2010,  lat:63.63,   lon:-19.62,  cat:'disaster', desc:'Disrupted European air travel for weeks', source:'gvp'},
       {id:'gvp-tonga-2022',      title:'Hunga Tonga Eruption',          year:2022,  lat:-20.55,  lon:-175.38, cat:'disaster', desc:'Largest eruption of 21st century; caused global tsunami', source:'gvp'},
-      {id:'gvp-kilauea-2023',    title:'Kilauea Eruption',              year:2023,  lat:19.421,  lon:-155.287,cat:'disaster', desc:'Ongoing eruption in Halemauma'u crater', source:'gvp'},
+      {id:'gvp-kilauea-2023',    title:'Kilauea Eruption',              year:2023,  lat:19.421,  lon:-155.287,cat:'disaster', desc:"Ongoing eruption in Halemauma'u crater", source:'gvp'},
       {id:'gvp-santorini-1620bce',title:'Minoan Eruption of Santorini', year:-1620, lat:36.404,  lon:25.396,  cat:'disaster', desc:'May have contributed to collapse of Minoan civilization', source:'gvp'},
       {id:'gvp-etna-2021',       title:'Mount Etna Eruption',           year:2021,  lat:37.748,  lon:14.999,  cat:'disaster', desc:'Spectacular lava fountains', source:'gvp'},
       {id:'gvp-stromboli',       title:'Stromboli Ongoing Activity',    year:2023,  lat:38.789,  lon:15.213,  cat:'disaster', desc:'Continuously active since antiquity', source:'gvp'},

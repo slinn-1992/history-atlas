@@ -227,10 +227,8 @@
   // Imagery switcher — swaps free base imagery (Esri satellite / OSM).
   // Called at viewer init and whenever the user picks a different layer.
   // -----------------------------------------------------------------------
-  async function setImagery(type) {  // -----------------------------------------------------------------------
   // Imagery switcher — swaps free base imagery (Esri satellite / OSM).
   // Called at viewer init and whenever the user picks a different layer.
-  // -----------------------------------------------------------------------
   async function setImagery(type) {
     currentImagery = type || 'esri';
     if (!viewer || !window.Cesium) return;  // will be applied on next show()
