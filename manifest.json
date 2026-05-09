@@ -1,0 +1,30 @@
+{
+  "name": "History Atlas",
+  "short_name": "HistoryAtlas",
+  "description": "Interactive historical world map — explore events, people, and empires across time.",
+  "start_url": "/history-atlas.html",
+  "display": "standalone",
+  "background_color": "#0f1419",
+  "theme_color": "#40a0ff",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230f1419'/><text y='72' x='50' font-size='68' text-anchor='middle'>🌍</text></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["education", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Modern era",
+      "url": "/history-atlas.html#y=1975&w=50",
+      "description": "Jump to the modern era"
+    },
+    {
+      "name": "Ancient world",
+      "url": "/history-atlas.html#y=-500&w=500",
+      "description": "Jump to antiquity"
+    }
+  ]
+}

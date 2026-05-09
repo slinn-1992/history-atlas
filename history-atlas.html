@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>History Atlas — Prototype</title>
+<meta name="theme-color" content="#40a0ff" />
+<link rel="manifest" href="/manifest.json" />
+<title>History Atlas</title>
 <style>
   :root {
     --bg: #0f1419;
@@ -446,7 +448,28 @@
   #cesium-container .cesium-viewer { width: 100%; height: 100%; }
   .cam-btn.cam-3d { background: linear-gradient(135deg, #1f4068 0%, #2d6a9f 100%); color: #fff; }
   .cam-btn.cam-3d.active { background: linear-gradient(135deg, #2d6a9f 0%, #3f9cd8 100%); }
+  #lasso-btn.active { background: rgba(255,200,0,0.18); color: #ffc800; border-color: #ffc800; }
+  .bookmark-row { display:flex; align-items:center; gap:4px; background:var(--panel-2); border-radius:3px; padding:3px 6px; font-size:11px; }
+  .bookmark-row .bm-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; color:var(--accent); }
+  .bookmark-row .bm-name:hover { text-decoration:underline; }
+  .bookmark-row .bm-del { background:none; border:none; color:var(--muted); cursor:pointer; padding:0 2px; font-size:13px; line-height:1; }
+  .bookmark-row .bm-del:hover { color:#e74c3c; }
+  .leaflet-container.lasso-mode { cursor: crosshair !important; }
+  .leaflet-container.lasso-mode .leaflet-interactive { cursor: crosshair !important; }
+  #lasso-rect-preview { pointer-events: none; }
   .cluster-donut { background: none !important; border: none !important; }
+  /* Playback trail animation — pulsing ring on newly visible events */
+  @keyframes trail-ring {
+    0%   { transform: scale(0.6); opacity: 0.9; }
+    70%  { transform: scale(2.8); opacity: 0.4; }
+    100% { transform: scale(3.5); opacity: 0; }
+  }
+  .event-trail-ring {
+    position: absolute; border-radius: 50%;
+    width: 14px; height: 14px; top: 0; left: 0;
+    pointer-events: none;
+    animation: trail-ring 1.1s ease-out forwards;
+  }
   /* Keyboard shortcut overlay */
   #kb-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:9000; align-items:center; justify-content:center; }
   #kb-overlay.visible { display:flex; }
@@ -566,6 +589,7 @@
     <div class="search">
       <input type="search" id="search-input" placeholder="Search events (e.g. Napoleon, Krakatoa)…" autocomplete="off" />
       <div id="search-history-dropdown"></div>
+      <button id="surprise-btn" title="Jump to a random visible event (Shift+R)" style="padding:3px 8px; font-size:12px; background:var(--panel-2); border:1px solid var(--border); border-radius:4px; color:inherit; cursor:pointer;">🎲</button>
       <button id="share-btn" title="Copy shareable link" style="padding:3px 8px; font-size:12px; background:var(--panel-2); border:1px solid var(--border); border-radius:4px; color:inherit; cursor:pointer;">🔗</button>
       <span class="status" id="status">ready</span>
       <button id="screenshot-btn" title="Save map as PNG" style="padding:3px 8px; font-size:12px; background:var(--panel-2); border:1px solid var(--border); border-radius:4px; color:inherit; cursor:pointer; margin-left:4px;">📷</button>
@@ -584,8 +608,9 @@
       <div class="kb-row"><span>Play / pause</span><span class="kb-key">Space</span></div>
       <div class="kb-row"><span>Step year back</span><span class="kb-key">←</span></div>
       <div class="kb-row"><span>Step year forward</span><span class="kb-key">→</span></div>
-      <div class="kb-row"><span>Deselect / close</span><span class="kb-key">Esc</span></div>
+      <div class="kb-row"><span>Deselect / clear filter</span><span class="kb-key">Esc</span></div>
       <div class="kb-row"><span>Toggle fullscreen</span><span class="kb-key">F</span></div>
+      <div class="kb-row"><span>Surprise Me (random event)</span><span class="kb-key">Shift+R</span></div>
       <div class="kb-row"><span>This help</span><span class="kb-key">?</span></div>
       <button id="kb-close-btn">Close</button>
     </div>
@@ -629,6 +654,7 @@
           <button class="cam-btn" data-mode="predict" title="Trend forecasts, historical echoes & volatility hotspots">Predict</button>
         </div>
         <button class="cam-btn cam-3d" id="toggle-3d" style="margin-top:6px; width:100%;" title="Switch to 3D Earth view (Esri satellite imagery, free)">🌍 3D Earth view</button>
+        <button class="cam-btn" id="lasso-btn" style="margin-top:4px; width:100%;" title="Draw a rectangle on the map to filter events to that region. Click again or press Esc to clear.">⬚ Region filter</button>
         <div id="cesium-imagery-picker" style="display:none; margin-top:7px; font-size:11px; color:var(--muted);">
           <span style="margin-right:4px;">Base map:</span>
           <label style="cursor:pointer; margin-right:8px;"><input type="radio" name="cesium-img" value="esri" checked /> Esri Sat</label>
@@ -650,6 +676,12 @@
           <div id="geocoder-results"></div>
         </div>
         <div id="geocoder-status" style="font-size:10px; color:var(--muted); min-height:12px; margin-top:2px;"></div>
+        <button id="geolocate-btn" class="file-btn" style="margin-top:4px; width:100%;" title="Pan map to your current location">📍 Locate me</button>
+      </div>
+      <div class="section">
+        <h3>Bookmarks</h3>
+        <button id="bookmark-save-btn" class="file-btn" style="width:100%; margin-bottom:6px;">📌 Save current view</button>
+        <div id="bookmark-list" style="display:flex; flex-direction:column; gap:3px;"></div>
       </div>
       <div class="section">
         <h3>Family tree</h3>
@@ -672,6 +704,9 @@
         <button id="src-reload-btn" class="file-btn" style="margin-top:6px;">Fetch selected</button>
         <button id="src-clear-cache" class="file-btn" style="margin-top:4px; background:transparent;">Clear cache</button>
         <button id="src-export-btn" class="file-btn" style="margin-top:4px; background:transparent;">Export saved events (JSON)</button>
+        <button id="src-export-geojson-btn" class="file-btn" style="margin-top:2px; background:transparent;">Export visible (GeoJSON)</button>
+        <button id="src-export-kml-btn" class="file-btn" style="margin-top:2px; background:transparent;">Export visible (KML)</button>
+        <button id="src-export-csv-btn" class="file-btn" style="margin-top:2px; background:transparent;">Export visible (CSV)</button>
         <div style="margin-top:10px; border-top:1px solid var(--border); padding-top:8px;">
           <div style="font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:6px;">Import your own data</div>
           <button id="annotate-btn" title="Add annotation pin (click to toggle, then click map)">📍 Add pin</button>
@@ -725,6 +760,7 @@
         <button class="tab-btn" data-tab="inspector">Inspector</button>
         <button class="tab-btn" data-tab="gallery">Gallery</button>
         <button class="tab-btn" data-tab="nearby">Nearby</button>
+        <button class="tab-btn" data-tab="onthisday">Today</button>
       </div>
       <div class="tab-panel active" data-tab="events">
         <h2 id="event-list-heading" style="display:flex;align-items:center;gap:4px;">Events in view<button id="starred-filter-btn" title="Show only starred events">☆ Starred</button></h2>
@@ -746,6 +782,10 @@
         <h2>Nearby</h2>
         <div id="nearby-panel" class="insight-body"></div>
       </div>
+      <div class="tab-panel" data-tab="onthisday">
+        <h2>On This Day</h2>
+        <div id="onthisday-panel" class="insight-body"><div class="empty">Loading…</div></div>
+      </div>
     </aside>
   </main>
 
@@ -754,6 +794,7 @@
     <div class="timeline-header">
       <div class="year" id="year-display">1900</div>
       <button id="play-btn" title="Play / pause animation">▶ Play</button>
+      <label for="play-speed" style="font-size:10px; color:var(--muted); white-space:nowrap;">Speed</label>
       <select id="play-speed" title="Playback speed multiplier" style="background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:3px; padding:2px 4px; font-size:11px;">
         <option value="0.5">0.5×</option>
         <option value="1" selected>1×</option>
@@ -782,8 +823,8 @@
       <rect id="density-window" class="density-window" x="0" y="0" width="0" height="100%" />
       <line id="density-cursor" class="density-cursor" x1="0" x2="0" y1="0" y2="100%" />
       <g id="density-labels"></g>
-      <rect id="density-brush-left"  class="density-brush-handle" x="0" y="4" width="6" height="44" />
-      <rect id="density-brush-right" class="density-brush-handle" x="0" y="4" width="6" height="44" />
+      <rect id="density-brush-left"  class="density-brush-handle" x="0" y="4" width="10" height="44" />
+      <rect id="density-brush-right" class="density-brush-handle" x="0" y="4" width="10" height="44" />
     </svg>
     <input type="range" id="year-slider" min="-4000" max="2050" value="1900" step="1" />
   </footer>
@@ -2121,7 +2162,8 @@ function makeWorldState() {
       // Source visibility — sources listed here are hidden from the map / list.
       // Empty = show everything. Identifiers match e.refs.source (and the
       // sentinel 'bundled' for built-in events that have no refs.source).
-      hiddenSources: new Set()
+      hiddenSources: new Set(),
+      spatialFilter: null   // {south,north,west,east} bounding box, or null
     },
     derived: {
       visibleEvents: [],
@@ -2271,6 +2313,42 @@ const layers = {
   flows: L.layerGroup().addTo(map)
 };
 window._clusterAvailable = clusterAvailable;
+
+// Category legend — floating Leaflet control (bottom-right, above attribution).
+// Call legendControl.update() after any category change.
+const LegendControl = L.Control.extend({
+  options: { position: 'bottomright' },
+  onAdd() {
+    this._div = L.DomUtil.create('div', 'map-cat-legend');
+    this._div.style.cssText = 'background:rgba(15,20,25,0.82);backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:6px 8px;font-size:11px;color:#ccc;min-width:100px;max-width:160px;cursor:pointer;user-select:none;';
+    this._collapsed = false;
+    L.DomEvent.on(this._div, 'click', L.DomEvent.stop);
+    L.DomEvent.on(this._div, 'click', () => {
+      this._collapsed = !this._collapsed;
+      this.update();
+    });
+    this.update();
+    return this._div;
+  },
+  update() {
+    if (!this._div) return;
+    if (this._collapsed) {
+      this._div.innerHTML = '<span style="opacity:0.7;">🏷 Legend</span>';
+      return;
+    }
+    const cats = (typeof world !== 'undefined' && world.filters.activeCategories) || new Set();
+    const rows = CATEGORY_ORDER
+      .filter(k => cats.has(k) && CATEGORIES[k])
+      .map(k => {
+        const c = CATEGORIES[k];
+        return `<div style="display:flex;align-items:center;gap:5px;padding:1px 0;"><span style="width:9px;height:9px;border-radius:50%;background:${c.color};flex-shrink:0;display:inline-block;"></span><span>${escapeHtml(c.label)}</span></div>`;
+      }).join('');
+    this._div.innerHTML = `<div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,255,255,0.45);margin-bottom:4px;">Categories ▲</div>${rows || '<span style="opacity:0.5;">none active</span>'}`;
+  }
+});
+const legendControl = new LegendControl();
+legendControl.addTo(map);
+window._legendControl = legendControl;
 
 // Diff-state for render system
 const rendered = {
@@ -2545,6 +2623,17 @@ const FilterSystem = {
         });
       }
     }
+    // Spatial (region) filter: rectangle drawn by user on the map.
+    const sf = w.filters.spatialFilter;
+    if (sf && eventList.length) {
+      eventList = eventList.filter(e => {
+        const la = e.location && e.location.lat;
+        const lo = e.location && e.location.lon;
+        return Number.isFinite(la) && Number.isFinite(lo) &&
+          la >= sf.south && la <= sf.north &&
+          lo >= sf.west && lo <= sf.east;
+      });
+    }
     w.derived.visibleEvents = eventList;
     w.derived.visibleEventsCulled = w.filters.layers.events && !w.filters.allHistory && eventList.length > 0
       ? w.entities.events.filter(e =>
@@ -2614,7 +2703,14 @@ const PopulationHeatSystem = {
     const res = w.viewport.h3Resolution;
     const t = w.time;
     const yMin = t.year - t.window, yMax = t.year + t.window;
-    const cellCounts = new Map();
+    // cellData: Map<cellId, {count, catCounts: Map<cat, count>}>
+    const cellData = new Map();
+    function addToCell(cell, cat) {
+      let d = cellData.get(cell);
+      if (!d) { d = { count: 0, catCounts: new Map() }; cellData.set(cell, d); }
+      d.count++;
+      d.catCounts.set(cat, (d.catCounts.get(cat) || 0) + 1);
+    }
 
     // Events contribute when their date falls inside the current window.
     if (w.filters.layers.events) {
@@ -2624,7 +2720,7 @@ const PopulationHeatSystem = {
         if (!cats.has(e.subtype)) continue;
         const cell = e.location.h3 && e.location.h3[res];
         if (!cell) continue;
-        cellCounts.set(cell, (cellCounts.get(cell) || 0) + 1);
+        addToCell(cell, e.subtype || 'other');
       }
     }
     // Cities contribute once they've been founded.
@@ -2633,7 +2729,7 @@ const PopulationHeatSystem = {
         if (c.time.start > t.year) continue;
         const cell = c.location.h3 && c.location.h3[res];
         if (!cell) continue;
-        cellCounts.set(cell, (cellCounts.get(cell) || 0) + 1);
+        addToCell(cell, 'founding');
       }
     }
     // People contribute when alive at any point inside the window.
@@ -2646,11 +2742,16 @@ const PopulationHeatSystem = {
         if (hi < yMin || lo > yMax) continue;
         const cell = p.location.h3 && p.location.h3[res];
         if (!cell) continue;
-        cellCounts.set(cell, (cellCounts.get(cell) || 0) + 1);
+        addToCell(cell, 'culture');
       }
     }
 
-    w.derived.heatCells = Array.from(cellCounts.entries());
+    // Convert to [cellId, count, dominantCat] triples
+    w.derived.heatCells = Array.from(cellData.entries()).map(([cell, d]) => {
+      let domCat = 'other', domCount = 0;
+      for (const [cat, n] of d.catCounts) { if (n > domCount) { domCount = n; domCat = cat; } }
+      return [cell, d.count, domCat];
+    });
   }
 };
 
@@ -2702,34 +2803,32 @@ const RenderSystem = {
 function renderHeatmapDiff(w) {
   const cells = w.derived.heatCells || [];
   const nextIds = new Set(cells.map(([id]) => id));
-  // Remove cells that fell out of the active set (or layer is off)
   for (const [id, poly] of rendered.heatmap) {
     if (!nextIds.has(id)) { layers.heatmap.removeLayer(poly); rendered.heatmap.delete(id); }
   }
   if (!cells.length) return;
-  // Compute the maximum count for normalization (use log-scale so a few
-  // outliers don't crush the rest of the gradient).
   let maxCount = 1;
   for (const [, n] of cells) if (n > maxCount) maxCount = n;
   const denom = Math.log(maxCount + 1) || 1;
-  for (const [id, n] of cells) {
+  for (const [id, n, domCat] of cells) {
     const intensity = Math.log(n + 1) / denom;
-    const color = heatColor(intensity);
-    const fillOpacity = 0.25 + intensity * 0.45;
+    // Use the dominant category color; fall back to viridis for unlabelled cells
+    const catEntry = domCat && CATEGORIES && CATEGORIES[domCat];
+    const color = catEntry ? catEntry.color : heatColor(intensity);
+    const fillOpacity = 0.18 + intensity * 0.52;
+    const tip = `${domCat || 'mixed'} · ${n} entit${n===1?'y':'ies'}`;
     if (rendered.heatmap.has(id)) {
       const poly = rendered.heatmap.get(id);
-      poly.setStyle({ fillColor: color, fillOpacity });
-      poly.setTooltipContent(`H3 ${id}: ${n} entit${n===1?'y':'ies'}`);
+      poly.setStyle({ color, fillColor: color, fillOpacity });
+      poly.setTooltipContent(tip);
     } else {
       let boundary;
       try { boundary = window.h3.cellToBoundary(id, false); }
       catch (e) { continue; }
-      // h3-js returns [[lat, lng], ...] — Leaflet polygons accept the same.
       const poly = L.polygon(boundary, {
-        color: color, weight: 0.5, opacity: 0.6,
+        color, weight: 0.5, opacity: 0.7,
         fillColor: color, fillOpacity, smoothFactor: 0.5
-      })
-        .bindTooltip(`H3 ${id}: ${n} entit${n===1?'y':'ies'}`, { sticky: true });
+      }).bindTooltip(tip, { sticky: true });
       poly.addTo(layers.heatmap);
       rendered.heatmap.set(id, poly);
     }
@@ -2800,6 +2899,19 @@ function renderEventsDiff(w) {
     marker._ev = e;  // Store event data for cluster icon
     marker.addTo(layers.events);
     rendered.events.set(e.id, marker);
+    // Pulse ring when event enters view during active playback
+    if (w.time.playing) {
+      const el = marker.getElement && marker.getElement();
+      if (el) {
+        const color = (CATEGORIES[e.subtype] || CATEGORIES.other).color;
+        const ring = document.createElement('div');
+        ring.className = 'event-trail-ring';
+        ring.style.border = `2px solid ${color}`;
+        el.style.position = 'relative';
+        el.appendChild(ring);
+        setTimeout(() => { if (ring.parentNode) ring.parentNode.removeChild(ring); }, 1200);
+      }
+    }
   }
 }
 
@@ -3294,7 +3406,7 @@ function renderDensityRibbon(w) {
   const lh = svg.querySelector('#density-brush-left');
   const rh = svg.querySelector('#density-brush-right');
   if (lh && rh) {
-    const hw = 6, hm = hw / 2;
+    const hw = 10, hm = hw / 2;
     lh.setAttribute('x', Math.max(0, Math.min(W - hw, wStart - hm)).toFixed(2));
     lh.setAttribute('height', H - 8);
     rh.setAttribute('x', Math.max(0, Math.min(W - hw, wEnd - hm)).toFixed(2));
@@ -3318,6 +3430,7 @@ function renderRightPanel(w) {
   else if (tab === 'inspector') renderInspector(w);
   else if (tab === 'gallery') renderGallery(w);
   else if (tab === 'nearby') renderNearby(w);
+  else if (tab === 'onthisday') renderOnThisDay(w);
 }
 
 function renderEventList(w) {
@@ -3408,6 +3521,76 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
   const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function renderOnThisDay(w) {
+  const root = document.getElementById('onthisday-panel');
+  if (!root) return;
+
+  const now = new Date();
+  const todayMonth = now.getMonth() + 1;  // 1-12
+  const todayDay   = now.getDate();        // 1-31
+  const thisYear   = now.getFullYear();
+
+  // Anniversaries: events from exactly N years ago (within ±2 yr tolerance)
+  const MARKS = [25, 50, 75, 100, 150, 200, 250, 500, 750, 1000, 2000];
+  const allEvents = w.entities.events || [];
+
+  // Group by closest anniversary mark
+  const groups = new Map();
+  for (const ev of allEvents) {
+    const yr = ev.time && ev.time.start;
+    if (!Number.isFinite(yr)) continue;
+    const age = thisYear - yr;
+    if (age <= 0) continue;
+    for (const mark of MARKS) {
+      if (Math.abs(age - mark) <= 2) {
+        if (!groups.has(mark)) groups.set(mark, []);
+        groups.get(mark).push(ev);
+        break;
+      }
+    }
+  }
+
+  // Sort marks that have events, pick top event per mark
+  const presentMarks = [...groups.keys()].sort((a, b) => a - b);
+  if (!presentMarks.length) {
+    root.innerHTML = '<div class="empty">No anniversary events found for today\'s date.</div>';
+    return;
+  }
+
+  const today = `${now.toLocaleString('default', { month: 'long' })} ${todayDay}`;
+  let html = `<div class="ins-card"><div class="ins-h">Today is ${escapeHtml(today)}</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Events at major anniversaries this year (${thisYear})</div></div>`;
+
+  for (const mark of presentMarks) {
+    const evs = groups.get(mark).slice(0, 4);
+    const items = evs.map(ev => {
+      const cat = CATEGORIES[ev.subtype] || CATEGORIES.other;
+      return `<div class="nearby-card otd-card" data-id="${escapeHtml(ev.id||'')}">
+        <div class="nearby-meta" style="color:${cat.color}">${mark}-year anniversary · ${escapeHtml(formatYear(ev.time.start))}</div>
+        <div class="nearby-title">${escapeHtml(ev.title || 'Untitled')}</div>
+        <div class="nearby-src">${escapeHtml(ev.description ? ev.description.slice(0, 80) + (ev.description.length > 80 ? '…' : '') : '')}</div>
+      </div>`;
+    }).join('');
+    html += `<div class="ins-card"><div class="ins-h">${mark} years ago</div>${items}</div>`;
+  }
+
+  root.innerHTML = html;
+  root.querySelectorAll('.otd-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.id;
+      const ev = (w.entities.events || []).find(e => e.id === id);
+      if (!ev) return;
+      selectEntity(ev);
+      setYear(ev.time.start, { fromUI: true });
+      if (ev.location && Number.isFinite(ev.location.lat)) {
+        map.setView([ev.location.lat, ev.location.lon], Math.max(map.getZoom(), 5), { animate: true });
+      }
+      world.selection.tab = 'inspector';
+      kernel.mark('derived'); kernel.step();
+    });
+  });
 }
 
 async function renderNearby(w) {
@@ -3574,6 +3757,11 @@ function renderInsight(w) {
       <div class="ins-row">Zoom <span class="ins-val">${w.viewport.zoom}</span></div>
       <div class="ins-row">Camera mode <span class="ins-val">${w.camera.mode}</span></div>
     </div>
+    <div class="ins-card" id="dedup-card">
+      <div class="ins-h">Duplicate detector</div>
+      <button class="file-btn" id="dedup-scan-btn" style="font-size:11px; padding:3px 8px;">Scan ${w.entities.events.length} events for duplicates</button>
+      <div id="dedup-results"></div>
+    </div>
   `;
   // Wire decade histogram bar clicks
   const histSvg = document.getElementById('decade-hist-svg');
@@ -3590,6 +3778,99 @@ function renderInsight(w) {
         if (wi) wi.value = 10;
         kernel.mark('derived'); kernel.step();
       });
+    });
+  }
+
+  // Wire dedup scan button
+  const dedupBtn = document.getElementById('dedup-scan-btn');
+  const dedupResults = document.getElementById('dedup-results');
+  if (dedupBtn && dedupResults) {
+    dedupBtn.addEventListener('click', () => {
+      dedupBtn.disabled = true;
+      dedupBtn.textContent = 'Scanning…';
+      const events = world.entities.events;
+
+      function normTitle(t) {
+        return (t || '').toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
+      }
+
+      // Group by normalized title
+      const byTitle = new Map();
+      for (const ev of events) {
+        const k = normTitle(ev.title);
+        if (!k) continue;
+        if (!byTitle.has(k)) byTitle.set(k, []);
+        byTitle.get(k).push(ev);
+      }
+
+      // Collect duplicate groups (same title, 2+ events)
+      const groups = [];
+      for (const [, grp] of byTitle) {
+        if (grp.length > 1) groups.push(grp);
+      }
+
+      // Also find spatial+temporal near-duplicates (different titles, but <0.5° apart and <10yr)
+      const checked = new Set();
+      for (let i = 0; i < events.length; i++) {
+        const a = events[i];
+        const normA = normTitle(a.title);
+        const aLat = a.location && a.location.lat, aLon = a.location && a.location.lon;
+        if (!Number.isFinite(aLat)) continue;
+        for (let j = i + 1; j < events.length; j++) {
+          const b = events[j];
+          const normB = normTitle(b.title);
+          if (normA === normB) continue; // already caught above
+          const bLat = b.location && b.location.lat, bLon = b.location && b.location.lon;
+          if (!Number.isFinite(bLat)) continue;
+          const dLat = Math.abs(aLat - bLat), dLon = Math.abs(aLon - bLon);
+          if (dLat > 0.5 || dLon > 0.5) continue;
+          const dYear = Math.abs((a.time && a.time.start || 0) - (b.time && b.time.start || 0));
+          if (dYear > 10) continue;
+          const key = [a.id, b.id].sort().join('|');
+          if (checked.has(key)) continue;
+          checked.add(key);
+          groups.push([a, b]);
+        }
+      }
+
+      if (!groups.length) {
+        dedupResults.innerHTML = '<div style="color:var(--muted);font-size:11px;margin-top:6px;">No duplicates found.</div>';
+        dedupBtn.textContent = 'No duplicates found';
+        return;
+      }
+
+      dedupBtn.textContent = `Found ${groups.length} group${groups.length > 1 ? 's' : ''}`;
+
+      function renderDedupGroups() {
+        const remaining = groups.filter(g => g.length > 1);
+        if (!remaining.length) {
+          dedupResults.innerHTML = '<div style="color:var(--muted);font-size:11px;margin-top:6px;">All resolved.</div>';
+          return;
+        }
+        dedupResults.innerHTML = remaining.map((grp, gi) => {
+          const items = grp.map((ev, ei) =>
+            `<div class="ins-row" style="flex-wrap:wrap;gap:4px;">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(ev.title||'')}"><strong>${escapeHtml(ev.title || '(no title)')}</strong> <span style="color:var(--muted)">${ev.time ? formatYear(ev.time.start) : ''}</span></span>
+              <button class="file-btn dedup-del-btn" data-gi="${gi}" data-ei="${ei}" style="font-size:10px;padding:2px 6px;flex-shrink:0;">Delete</button>
+            </div>`
+          ).join('');
+          return `<div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;">${items}</div>`;
+        }).join('');
+
+        dedupResults.querySelectorAll('.dedup-del-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const gi = parseInt(btn.dataset.gi, 10);
+            const ei = parseInt(btn.dataset.ei, 10);
+            const ev = groups[gi] && groups[gi][ei];
+            if (!ev) return;
+            world.entities.events = world.entities.events.filter(e => e.id !== ev.id);
+            groups[gi].splice(ei, 1);
+            kernel.mark('derived'); kernel.mark('data'); kernel.schedule(0);
+            renderDedupGroups();
+          });
+        });
+      }
+      renderDedupGroups();
     });
   }
 
@@ -3739,6 +4020,15 @@ function renderInspector(w) {
       <div id="wd-facts-list" style="color:var(--muted);font-size:11px;">Loading…</div>
     </div>` : '';
 
+  // Wikipedia backlinks — articles that link to this page
+  const wikiPageUrl = (refs.wikiLink) || (src === 'wikipedia' && refs.url) || (cachedInfo && cachedInfo.wikiLink) || '';
+  const wikiPageTitle = wikiPageUrl ? decodeURIComponent(wikiPageUrl.replace(/.*\/wiki\//, '')) : '';
+  const wikiBacklinksHtml = wikiPageTitle ? `
+    <div class="ins-card" id="wiki-backlinks-card">
+      <div class="ins-h">Wikipedia — linked from</div>
+      <div id="wiki-backlinks-list" style="color:var(--muted);font-size:11px;">Loading…</div>
+    </div>` : '';
+
   // Notes card -- only for events
   const savedNote = (ent && ent.kind === 'event' && ent.id) ? loadNote(ent.id) : '';
   const notesHtml = (ent && ent.kind === 'event') ? `
@@ -3775,6 +4065,7 @@ function renderInspector(w) {
     ${h3Html}
     ${kgHtml}
     ${wdFactsHtml}
+    ${wikiBacklinksHtml}
     ${notesHtml}
     ${relatedHtml}
   `;
@@ -3879,60 +4170,125 @@ function renderInspector(w) {
     });
   }
 
-  // Fetch Wikidata entity data for property card
+  // Wikidata property explorer — fetches all claims for the entity's QID,
+  // resolves property labels via the Wikidata API, and renders a filterable list.
   if (ent && ent.refs && ent.refs.qid) {
     const wdList = document.getElementById('wd-facts-list');
     if (wdList) {
       const qid = ent.refs.qid;
-      const PROP_LABELS = { P31:'Instance of', P17:'Country', P276:'Location', P131:'Located in', P585:'Point in time', P710:'Participants', P828:'Cause', P361:'Part of', P495:'Country of origin' };
-      const SHOW_PROPS = ['P31','P17','P276','P131','P585','P710','P828','P361'];
       (async () => {
         try {
+          // 1. Fetch the entity data
           const url = 'https://www.wikidata.org/wiki/Special:EntityData/' + qid + '.json';
-          const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
           if (!res.ok) throw new Error(res.status);
           const json = await res.json();
           if (!wdList.isConnected) return;
           const entity = json.entities && json.entities[qid];
           if (!entity) { wdList.textContent = 'No data found.'; return; }
           const claims = entity.claims || {};
-          const labels = entity.labels || {};
-          // Helper: get English label for a QID from this entity's labels section or sitelinks
-          function resolveQid(qidVal) {
-            // Try to get from another entity in the response
+          const pids = Object.keys(claims);
+          if (!pids.length) { wdList.textContent = 'No properties found.'; return; }
+
+          // 2. Resolve values for a claim list
+          function resolveQidLabel(qidVal) {
             const e2 = json.entities && json.entities[qidVal];
             if (e2 && e2.labels && e2.labels.en) return e2.labels.en.value;
-            return qidVal; // fallback
+            return qidVal;
           }
           function claimValues(pid) {
-            const cs = claims[pid];
-            if (!cs) return [];
-            return cs.map(c => {
+            return (claims[pid] || []).map(c => {
               const sv = c.mainsnak && c.mainsnak.datavalue;
               if (!sv) return null;
-              if (sv.type === 'wikibase-entityid') return resolveQid(sv.value.id);
+              if (sv.type === 'wikibase-entityid') return resolveQidLabel(sv.value.id);
               if (sv.type === 'time') {
-                const t = sv.value.time; // e.g. "+1066-01-01T00:00:00Z"
-                const y = parseInt(t.slice(1, 5), 10);
-                const sign = t[0] === '-' ? -1 : 1;
-                return sign * y + (sign < 0 ? ' BCE' : '');
+                const t = sv.value.time;
+                const y = parseInt(t.replace(/^[+-]/, '').slice(0,4), 10);
+                return (t[0] === '-' ? -y + ' BCE' : String(y));
               }
               if (sv.type === 'string') return sv.value;
               if (sv.type === 'monolingualtext') return sv.value.text;
+              if (sv.type === 'quantity') return sv.value.amount;
               return null;
             }).filter(v => v != null);
           }
-          const rows = [];
-          for (const pid of SHOW_PROPS) {
-            const vals = claimValues(pid);
-            if (!vals.length) continue;
-            const label = PROP_LABELS[pid] || pid;
-            const display = vals.slice(0, 3).join(', ') + (vals.length > 3 ? ' +' + (vals.length-3) + ' more' : '');
-            rows.push(`<div class="wd-prop-row"><span class="wd-prop-key">${label}</span><span class="wd-prop-val">${escapeHtml(String(display))}</span></div>`);
+
+          // 3. Fetch property labels in bulk (max 50 per request)
+          const KNOWN = { P31:'Instance of', P17:'Country', P276:'Location', P131:'Located in', P585:'Point in time', P710:'Participants', P828:'Cause', P361:'Part of', P495:'Country of origin', P18:'Image', P625:'Coordinates', P571:'Inception', P582:'End time', P580:'Start time', P36:'Capital', P37:'Language', P47:'Shares border with', P150:'Contains', P910:'Topic\'s main category', P856:'Website' };
+          const propLabels = { ...KNOWN };
+          const unknown = pids.filter(p => !propLabels[p]);
+          if (unknown.length) {
+            try {
+              const chunks = [];
+              for (let i = 0; i < unknown.length; i += 50) chunks.push(unknown.slice(i, i+50));
+              for (const chunk of chunks) {
+                const lr = await fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&ids=' + chunk.join('|') + '&props=labels&languages=en&format=json&origin=*', { signal: AbortSignal.timeout(8000) });
+                if (lr.ok) {
+                  const lj = await lr.json();
+                  for (const [pid, pe] of Object.entries(lj.entities || {})) {
+                    propLabels[pid] = (pe.labels && pe.labels.en && pe.labels.en.value) || pid;
+                  }
+                }
+              }
+            } catch (_) { /* label fetch failed, fall back to PID */ }
           }
-          wdList.innerHTML = rows.length ? rows.join('') : '<span style="color:var(--muted)">No key properties found.</span>';
+          if (!wdList.isConnected) return;
+
+          // 4. Build all rows
+          const allRows = pids.map(pid => {
+            const vals = claimValues(pid);
+            if (!vals.length) return null;
+            const label = propLabels[pid] || pid;
+            const display = vals.slice(0, 4).join(', ') + (vals.length > 4 ? ` +${vals.length-4}` : '');
+            return { pid, label, display };
+          }).filter(Boolean);
+
+          // 5. Render with filter input
+          function renderRows(filter) {
+            const q = (filter || '').toLowerCase();
+            const matching = q ? allRows.filter(r => r.label.toLowerCase().includes(q) || r.display.toLowerCase().includes(q) || r.pid.toLowerCase().includes(q)) : allRows;
+            return matching.map(r =>
+              `<div class="wd-prop-row"><span class="wd-prop-key" title="${escapeHtml(r.pid)}">${escapeHtml(r.label)}</span><span class="wd-prop-val">${escapeHtml(r.display)}</span></div>`
+            ).join('') || '<div style="color:var(--muted);font-size:11px;">No matching properties.</div>';
+          }
+
+          wdList.innerHTML = `
+            <input id="wd-prop-filter" type="text" placeholder="Filter ${allRows.length} properties…" style="width:100%;box-sizing:border-box;background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:10px;margin-bottom:6px;" />
+            <div id="wd-prop-rows">${renderRows('')}</div>`;
+          const filterInput = document.getElementById('wd-prop-filter');
+          const rowsDiv = document.getElementById('wd-prop-rows');
+          if (filterInput && rowsDiv) {
+            filterInput.addEventListener('input', () => { rowsDiv.innerHTML = renderRows(filterInput.value); });
+          }
         } catch (err) {
           if (wdList && wdList.isConnected) wdList.textContent = 'Could not load: ' + (err.message || 'error');
+        }
+      })();
+    }
+  }
+
+  // Fetch Wikipedia backlinks — articles that link to this page
+  if (wikiPageTitle) {
+    const blList = document.getElementById('wiki-backlinks-list');
+    if (blList) {
+      (async () => {
+        try {
+          const apiUrl = 'https://en.wikipedia.org/w/api.php?action=query&prop=linkshere&format=json&origin=*&lhlimit=12&lhnamespace=0&titles=' + encodeURIComponent(wikiPageTitle);
+          const res = await fetch(apiUrl, { signal: AbortSignal.timeout(8000) });
+          if (!res.ok) throw new Error(res.status);
+          const json = await res.json();
+          if (!blList.isConnected) return;
+          const pages = Object.values((json.query && json.query.pages) || {});
+          const links = pages.flatMap(p => (p.linkshere || []).map(l => l.title));
+          if (!links.length) {
+            blList.textContent = 'No incoming links found.';
+            return;
+          }
+          blList.innerHTML = links.map(title =>
+            `<div class="ins-row"><a href="https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g,'_'))}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">${escapeHtml(title)}</a></div>`
+          ).join('');
+        } catch (err) {
+          if (blList && blList.isConnected) blList.textContent = 'Could not load: ' + (err.message || 'error');
         }
       })();
     }
@@ -4071,9 +4427,33 @@ function renderInspector(w) {
   }
 }
 
+// Spider layer — dashed lines from selected entity to nearest events
+const spiderLayer = L.layerGroup().addTo(map);
+function clearSpider() { spiderLayer.clearLayers(); }
+function drawSpider(ent) {
+  clearSpider();
+  if (!ent || !ent.location || !Number.isFinite(ent.location.lat)) return;
+  const lat = ent.location.lat, lon = ent.location.lon;
+  const year = ent.time && ent.time.start;
+  const neighbours = (world.entities.events || [])
+    .filter(e => e.id !== ent.id && e.location && Number.isFinite(e.location.lat))
+    .filter(e => !Number.isFinite(year) || !e.time || Math.abs((e.time.start || 0) - year) <= 300)
+    .map(e => ({ e, km: haversineKm(lat, lon, e.location.lat, e.location.lon) }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 5);
+  for (const { e, km } of neighbours) {
+    if (km > 2000) continue;
+    const color = (CATEGORIES[e.subtype] || CATEGORIES.other).color;
+    L.polyline([[lat, lon], [e.location.lat, e.location.lon]], {
+      color, weight: 1.5, opacity: 0.5, dashArray: '4 6', interactive: false
+    }).addTo(spiderLayer);
+  }
+}
+
 function selectEntity(ent) {
   world.selection.entity = ent;
   world.selection.tab = 'inspector';
+  drawSpider(ent);
   kernel.mark('derived'); // triggers right-panel re-render
   kernel.step();
   // Explain mode: open the explain panel for this entity
@@ -5940,6 +6320,57 @@ if (srcExportBtn) {
   });
 }
 
+const srcExportGeoJsonBtn = document.getElementById('src-export-geojson-btn');
+if (srcExportGeoJsonBtn) {
+  srcExportGeoJsonBtn.addEventListener('click', () => {
+    try {
+      const count = exportVisibleAsGeoJson();
+      if (srcStatus) {
+        srcStatus.className = 'ged-status ok';
+        srcStatus.textContent = 'Exported ' + count + ' events to GeoJSON';
+      }
+    } catch (err) {
+      if (srcStatus) {
+        srcStatus.className = 'ged-status';
+        srcStatus.textContent = '- GeoJSON export failed: ' + (err.message || 'Unknown error');
+      }
+      console.error('[Export] GeoJSON error:', err);
+    }
+  });
+}
+
+const srcExportKmlBtn = document.getElementById('src-export-kml-btn');
+if (srcExportKmlBtn) {
+  srcExportKmlBtn.addEventListener('click', () => {
+    try {
+      const count = exportVisibleAsKml();
+      if (srcStatus) {
+        srcStatus.className = 'ged-status ok';
+        srcStatus.textContent = 'Exported ' + count + ' events to KML';
+      }
+    } catch (err) {
+      if (srcStatus) {
+        srcStatus.className = 'ged-status';
+        srcStatus.textContent = '- KML export failed: ' + (err.message || 'Unknown error');
+      }
+      console.error('[Export] KML error:', err);
+    }
+  });
+}
+
+const srcExportCsvBtn = document.getElementById('src-export-csv-btn');
+if (srcExportCsvBtn) {
+  srcExportCsvBtn.addEventListener('click', () => {
+    try {
+      const count = exportVisibleAsCsv();
+      if (srcStatus) { srcStatus.className = 'ged-status ok'; srcStatus.textContent = 'Exported ' + count + ' events to CSV'; }
+    } catch (err) {
+      if (srcStatus) { srcStatus.className = 'ged-status'; srcStatus.textContent = '- CSV export failed: ' + (err.message || 'Unknown error'); }
+      console.error('[Export] CSV error:', err);
+    }
+  });
+}
+
 // -- Custom data import -----------------------------------------------
 const srcUser = document.getElementById('src-user');
 const importDropZone = document.getElementById('import-drop-zone');
@@ -6038,6 +6469,100 @@ async function exportEventsAsJson() {
   URL.revokeObjectURL(url);
 
   return { count: events.length, filename: filename };
+}
+
+function triggerDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function exportVisibleAsGeoJson() {
+  const events = (world.derived && world.derived.visibleEvents) || [];
+  const dateStr = new Date().toISOString().split('T')[0];
+  const filename = 'history-atlas-' + dateStr + '.geojson';
+  const geojson = {
+    type: 'FeatureCollection',
+    features: events
+      .filter(ev => ev.location && Number.isFinite(ev.location.lat) && Number.isFinite(ev.location.lon))
+      .map(ev => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [ev.location.lon, ev.location.lat] },
+        properties: {
+          id: ev.id || '',
+          title: ev.title || '',
+          year: ev.time && ev.time.start,
+          subtype: ev.subtype || '',
+          description: ev.description || '',
+          source: (ev.refs && ev.refs.source) || '',
+          url: (ev.refs && ev.refs.url) || ''
+        }
+      }))
+  };
+  triggerDownload(JSON.stringify(geojson, null, 2), filename, 'application/geo+json');
+  return { count: geojson.features.length, filename };
+}
+
+function exportVisibleAsKml() {
+  const events = (world.derived && world.derived.visibleEvents) || [];
+  const dateStr = new Date().toISOString().split('T')[0];
+  const filename = 'history-atlas-' + dateStr + '.kml';
+  const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const placemarks = events
+    .filter(ev => ev.location && Number.isFinite(ev.location.lat) && Number.isFinite(ev.location.lon))
+    .map(ev => {
+      const yr = ev.time && ev.time.start;
+      const url = ev.refs && ev.refs.url;
+      return `  <Placemark>
+    <name>${esc(ev.title)}</name>
+    <description><![CDATA[${ev.description || ''}${yr ? ' (' + yr + ')' : ''}${url ? '<br/><a href="' + url + '">' + url + '</a>' : ''}]]></description>
+    <Point><coordinates>${ev.location.lon},${ev.location.lat},0</coordinates></Point>
+    <ExtendedData>
+      <Data name="year"><value>${yr != null ? yr : ''}</value></Data>
+      <Data name="subtype"><value>${esc(ev.subtype)}</value></Data>
+      <Data name="source"><value>${esc(ev.refs && ev.refs.source)}</value></Data>
+    </ExtendedData>
+  </Placemark>`;
+    }).join('\n');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>History Atlas ${dateStr}</name>
+  <description>Exported from History Atlas — ${events.length} visible events</description>
+${placemarks}
+</Document>
+</kml>`;
+  triggerDownload(kml, filename, 'application/vnd.google-earth.kml+xml');
+  return { count: events.filter(ev => ev.location && Number.isFinite(ev.location.lat)).length, filename };
+}
+
+function exportVisibleAsCsv() {
+  const events = (world.derived && world.derived.visibleEvents) || [];
+  const dateStr = new Date().toISOString().split('T')[0];
+  const headers = ['id','title','year','year_end','category','lat','lon','description','source','url','qid'];
+  function csvCell(v) {
+    const s = String(v == null ? '' : v);
+    return s.includes(',') || s.includes('"') || s.includes('\n') ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const rows = events.map(ev => [
+    ev.id,
+    ev.title || '',
+    ev.time ? ev.time.start : '',
+    ev.time && ev.time.end != null && ev.time.end !== ev.time.start ? ev.time.end : '',
+    ev.subtype || '',
+    ev.location ? ev.location.lat : '',
+    ev.location ? ev.location.lon : '',
+    ev.description || '',
+    (ev.refs && ev.refs.source) || '',
+    (ev.refs && ev.refs.url) || '',
+    (ev.refs && ev.refs.qid) || ''
+  ].map(csvCell).join(','));
+  const csv = [headers.join(','), ...rows].join('\r\n');
+  triggerDownload(csv, 'history-atlas-' + dateStr + '.csv', 'text/csv');
+  return events.length;
 }
 
 function parseImportedJson(text) {
@@ -6362,6 +6887,228 @@ document.querySelectorAll('input[name="cesium-img"]').forEach(radio => {
   });
 });
 
+// -----------------------------------------------------------------------
+// Region filter (lasso rectangle) — draw a bbox on the map to restrict
+// visibleEvents to that area. Click the button again or press Esc to clear.
+// -----------------------------------------------------------------------
+(function () {
+  const lassoBtn = document.getElementById('lasso-btn');
+  if (!lassoBtn) return;
+
+  let drawing = false;       // currently dragging a new rectangle
+  let filterActive = false;  // a spatial filter is applied
+  let startLatLng = null;
+  let previewRect = null;    // L.Rectangle shown while dragging
+
+  function clearFilter() {
+    filterActive = false;
+    drawing = false;
+    world.filters.spatialFilter = null;
+    kernel.mark('filters'); kernel.schedule(0);
+    lassoBtn.classList.remove('active');
+    lassoBtn.textContent = '⬚ Region filter';
+    lassoBtn.title = 'Draw a rectangle on the map to filter events to that region. Click again or press Esc to clear.';
+    if (previewRect) { previewRect.remove(); previewRect = null; }
+    if (map) map.getContainer().classList.remove('lasso-mode');
+    if (map) { map.dragging.enable(); map.touchZoom.enable(); map.doubleClickZoom.enable(); }
+  }
+
+  function startLassoMode() {
+    if (!map) return;
+    map.getContainer().classList.add('lasso-mode');
+    map.dragging.disable();
+    map.touchZoom.disable();
+    map.doubleClickZoom.disable();
+    lassoBtn.classList.add('active');
+    lassoBtn.textContent = '⬚ Drawing… (drag map)';
+
+    function onMouseDown(e) {
+      if (e.originalEvent.button !== 0) return;
+      drawing = true;
+      startLatLng = e.latlng;
+      if (previewRect) { previewRect.remove(); previewRect = null; }
+      previewRect = L.rectangle([e.latlng, e.latlng], {
+        id: 'lasso-rect-preview',
+        color: '#ffc800', weight: 2, dashArray: '5,4',
+        fill: true, fillColor: '#ffc800', fillOpacity: 0.08,
+        interactive: false
+      }).addTo(map);
+    }
+
+    function onMouseMove(e) {
+      if (!drawing || !previewRect) return;
+      previewRect.setBounds(L.latLngBounds(startLatLng, e.latlng));
+    }
+
+    function onMouseUp(e) {
+      if (!drawing) return;
+      drawing = false;
+      map.off('mousedown', onMouseDown);
+      map.off('mousemove', onMouseMove);
+      map.off('mouseup', onMouseUp);
+      map.getContainer().classList.remove('lasso-mode');
+      map.dragging.enable(); map.touchZoom.enable(); map.doubleClickZoom.enable();
+
+      const bounds = L.latLngBounds(startLatLng, e.latlng);
+      if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+        // zero-size drag = clear
+        clearFilter();
+        return;
+      }
+      filterActive = true;
+      world.filters.spatialFilter = {
+        south: bounds.getSouth(), north: bounds.getNorth(),
+        west:  bounds.getWest(),  east:  bounds.getEast()
+      };
+      kernel.mark('filters'); kernel.schedule(0);
+      lassoBtn.textContent = '⬚ Region filter ✕';
+      lassoBtn.title = 'Region filter active — click to clear';
+    }
+
+    map.on('mousedown', onMouseDown);
+    map.on('mousemove', onMouseMove);
+    map.on('mouseup', onMouseUp);
+  }
+
+  lassoBtn.addEventListener('click', () => {
+    if (filterActive || drawing) {
+      clearFilter();
+    } else {
+      startLassoMode();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (filterActive || drawing)) clearFilter();
+  });
+})();
+
+// --- Surprise Me button — jump to a random visible event ---
+const surpriseBtn = document.getElementById('surprise-btn');
+if (surpriseBtn) {
+  function doSurprise() {
+    const pool = world.derived.visibleEvents && world.derived.visibleEvents.length
+      ? world.derived.visibleEvents
+      : world.entities.events;
+    if (!pool || !pool.length) return;
+    const ev = pool[Math.floor(Math.random() * pool.length)];
+    if (!ev) return;
+    setYear(ev.time.start, { fromUI: true });
+    if (ev.location && Number.isFinite(ev.location.lat)) {
+      map.setView([ev.location.lat, ev.location.lon], Math.max(map.getZoom(), 5), { animate: true });
+    }
+    selectEntity(ev);
+    const aside = document.querySelector('aside');
+    if (aside) aside.classList.add('open');
+  }
+  surpriseBtn.addEventListener('click', doSurprise);
+  document.addEventListener('keydown', e => {
+    if (e.shiftKey && e.key === 'R' && !e.ctrlKey && !e.altKey &&
+        !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) {
+      e.preventDefault(); doSurprise();
+    }
+  });
+}
+
+// --- Geolocate Me --------------------------------------------------------
+const geolocateBtn = document.getElementById('geolocate-btn');
+if (geolocateBtn) {
+  geolocateBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      geolocateBtn.textContent = '📍 Not supported';
+      return;
+    }
+    geolocateBtn.textContent = '📍 Locating…';
+    geolocateBtn.disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        map.setView([lat, lng], Math.max(map.getZoom(), 8), { animate: true });
+        geolocateBtn.textContent = '📍 Locate me';
+        geolocateBtn.disabled = false;
+      },
+      err => {
+        geolocateBtn.textContent = '📍 ' + (err.code === 1 ? 'Permission denied' : 'Failed');
+        geolocateBtn.disabled = false;
+        setTimeout(() => { geolocateBtn.textContent = '📍 Locate me'; }, 3000);
+      },
+      { timeout: 8000, maximumAge: 60000 }
+    );
+  });
+}
+
+// --- Bookmarks -----------------------------------------------------------
+(function () {
+  const BKEY = 'history-atlas:bookmarks';
+  function loadBMs() { try { return JSON.parse(localStorage.getItem(BKEY) || '[]'); } catch { return []; } }
+  function saveBMs(bms) { try { localStorage.setItem(BKEY, JSON.stringify(bms)); } catch {} }
+
+  function renderBookmarkList() {
+    const list = document.getElementById('bookmark-list');
+    if (!list) return;
+    const bms = loadBMs();
+    if (!bms.length) {
+      list.innerHTML = '<div style="font-size:10px;color:var(--muted);">No bookmarks saved yet.</div>';
+      return;
+    }
+    list.innerHTML = bms.map((bm, i) => `
+      <div class="bookmark-row">
+        <span class="bm-name" data-i="${i}" title="${escapeHtml(bm.name)}">${escapeHtml(bm.name)}</span>
+        <button class="bm-del" data-i="${i}" title="Delete bookmark">×</button>
+      </div>`).join('');
+    list.querySelectorAll('.bm-name').forEach(el => {
+      el.addEventListener('click', () => {
+        const bm = loadBMs()[+el.dataset.i];
+        if (!bm) return;
+        world.time.year = bm.year;
+        world.time.window = bm.window;
+        if (bm.cats) {
+          world.filters.activeCategories.clear();
+          bm.cats.forEach(c => world.filters.activeCategories.add(c));
+        }
+        map.setView([bm.lat, bm.lng], bm.zoom, { animate: true });
+        const sl = document.getElementById('year-slider');
+        if (sl) sl.value = bm.year;
+        const wi = document.getElementById('year-window');
+        if (wi) wi.value = bm.window;
+        kernel.mark('filters'); kernel.mark('derived'); kernel.schedule(0);
+      });
+    });
+    list.querySelectorAll('.bm-del').forEach(el => {
+      el.addEventListener('click', () => {
+        const bms = loadBMs();
+        bms.splice(+el.dataset.i, 1);
+        saveBMs(bms);
+        renderBookmarkList();
+      });
+    });
+  }
+
+  const saveBtn = document.getElementById('bookmark-save-btn');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      const name = prompt('Bookmark name:', formatYear(world.time.year) + ' – ' + (world.selection.entity ? (world.selection.entity.title || '') : '').slice(0, 30));
+      if (!name) return;
+      const c = map.getCenter();
+      const bm = {
+        name: name.trim(),
+        year: world.time.year,
+        window: world.time.window,
+        lat: c.lat,
+        lng: c.lng,
+        zoom: map.getZoom(),
+        cats: [...world.filters.activeCategories]
+      };
+      const bms = loadBMs();
+      bms.unshift(bm);
+      saveBMs(bms.slice(0, 20)); // keep newest 20
+      renderBookmarkList();
+    });
+  }
+
+  renderBookmarkList();
+})();
+
 // --- Share button ----
 const shareBtn = document.getElementById('share-btn');
 if (shareBtn) shareBtn.addEventListener('click', () => {
@@ -6377,6 +7124,7 @@ if (shareBtn) shareBtn.addEventListener('click', () => {
 
 buildCategoryUI();
 setYear(world.time.year, { fromUI: false });
+let _showStarredOnly = false;
 kernel.mark('bootstrap');
 kernel.step();
 // Call restoreFromHash early to restore map view before initial render
@@ -6386,7 +7134,6 @@ applyHash();
 window.addEventListener('hashchange', () => { applyHash(); kernel.mark('derived'); kernel.step(); });
 
 // ── Starred events ─────────────────────────────────────────────────────────────
-let _showStarredOnly = false;
 const STAR_PREFIX = 'ha:star:';
 function isStarred(evId) { try { return !!localStorage.getItem(STAR_PREFIX + (evId||'')); } catch(_) { return false; } }
 function toggleStar(evId) { try { if (isStarred(evId)) localStorage.removeItem(STAR_PREFIX + evId); else localStorage.setItem(STAR_PREFIX + evId, '1'); } catch(_) {} }
@@ -6438,6 +7185,7 @@ function renderCatPills() {
     catPillAll.textContent = allActive ? 'None' : 'All';
     catPillAll.title = allActive ? 'Deselect all categories' : 'Select all categories';
   }
+  if (window._legendControl) window._legendControl.update();
 }
 
 if (catPillAll) {
@@ -6826,5 +7574,16 @@ updateAnnotationCounter();
   </div>
   <div class="narr-bar"><div class="narr-bar-fill" id="narr-bar-fill" style="width:0%"></div></div>
 </div>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      console.log('[PWA] SW registered, scope:', reg.scope);
+    }).catch(err => {
+      console.warn('[PWA] SW registration failed:', err);
+    });
+  });
+}
+</script>
 </body>
 </html>
