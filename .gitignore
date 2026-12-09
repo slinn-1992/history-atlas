@@ -1,3 +1,5 @@
 memory/
 node_modules/
 *.py
+*.backup
+test-html.html

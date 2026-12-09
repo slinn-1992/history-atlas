@@ -8,11 +8,14 @@
 <meta property="og:title" content="History Atlas — Interactive Historical World Map" />
 <meta property="og:description" content="Explore thousands of historical events, empires, and people across time and space. Navigate the timeline, load live data from Wikidata and Wikipedia, and switch to a 3D globe view." />
 <meta property="og:type" content="website" />
-<meta property="og:image" content="https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/World_map_-_low_resolution.svg/1200px-World_map_-_low_resolution.svg.png" />
+<meta property="og:image" content="https://slinn-1992.github.io/history-atlas/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="History Atlas — Interactive Historical World Map" />
 <meta name="twitter:description" content="Navigate 5,000 years of history on an interactive globe. Load live data from Wikidata, Wikipedia, EONET, and USGS." />
-<link rel="manifest" href="/manifest.json" />
+<meta name="twitter:image" content="https://slinn-1992.github.io/history-atlas/og-image.png" />
+<link rel="manifest" href="manifest.json" />
 <title>History Atlas</title>
 <style>
   :root {
@@ -598,14 +601,14 @@
   .nearby-src { font-size:10px; color:var(--accent); text-transform:capitalize; }
   .gallery-empty { color:var(--muted); font-size:12px; text-align:center; padding:30px 16px; }
 </style>
-<script src="data/external-loaders.js?v=23" defer></script>
+<script src="data/external-loaders.js?v=25" defer></script>
 <script src="data/cesium-mode.js?v=6" defer></script>
 </head>
 <body>
 <div id="app">
   <header>
     <h1>History Atlas</h1>
-    <span class="subtitle">prototype</span>
+    <span class="subtitle">alpha</span>
     <div class="search">
       <input type="search" id="search-input" placeholder="Search events (e.g. Napoleon, Krakatoa)…" autocomplete="off" />
       <div id="search-history-dropdown"></div>
@@ -626,7 +629,7 @@
     <div id="welcome-panel">
       <h1>🌍 History Atlas</h1>
       <div class="welcome-sub">Interactive Historical World Map</div>
-      <p>Explore thousands of historical events, people, empires, and migrations across time and space — from 3000 BCE to the present day.</p>
+      <p>Explore historical events, people, empires, and migrations across time and space — from 3000 BCE to the present day. About 320 key events are built in; thousands more stream in from Wikidata as you explore.</p>
       <ul>
         <li><strong>Navigate time</strong> — drag the timeline or use ← → to step through history</li>
         <li><strong>Discover events</strong> — click any marker to inspect it; open Inspector for full detail</li>
@@ -2230,19 +2233,24 @@ try {
   });
 } catch (e) { showFatalError('Map init: ' + e.message); return; }
 
-// Base map — CartoDB "dark_all" is free and permissive (no referrer-policy
-// issues when opened as file://). We offer OSM + CartoDB Voyager as alternates.
+// Base map — Esri "Dark Gray Canvas" (base + label overlay) needs no API key.
+// CartoDB basemaps were the default until late 2026, when Carto began serving
+// "API KEY REQUIRED" tiles to keyless requests, so they were removed.
 // OSM's main tile servers reject requests without a Referer header, which the
-// file:// protocol can't provide, so we default to Carto.
+// file:// protocol can't provide, so OSM is an alternate, not the default.
 const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors';
-const CARTO_ATTR = OSM_ATTR + ' · © <a href="https://carto.com/attributions" target="_blank">CARTO</a>';
+const ESRI_ATTR = 'Tiles © <a href="https://www.esri.com" target="_blank">Esri</a> — Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
+const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 
 const baseLayers = {
-  'Dark (Carto)':     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', { maxZoom: 19, subdomains: 'abcd', attribution: CARTO_ATTR }),
-  'Voyager (Carto)':  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', { maxZoom: 19, subdomains: 'abcd', attribution: CARTO_ATTR }),
+  'Dark (Esri)':      L.layerGroup([
+                        L.tileLayer(ESRI_BASE + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: ESRI_ATTR }),
+                        L.tileLayer(ESRI_BASE + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 })
+                      ]),
+  'Satellite (Esri)': L.tileLayer(ESRI_BASE + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
   'OpenStreetMap':    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR })
 };
-baseLayers['Dark (Carto)'].addTo(map);
+baseLayers['Dark (Esri)'].addTo(map);
 
 const ohmLayer = L.tileLayer('https://tile.openhistoricalmap.org/styles/main/{z}/{x}/{y}.png', {
   maxZoom: 18, opacity: 0.75,
@@ -2416,7 +2424,18 @@ function inBbox(lat, lon, b) {
 }
 function currentBounds() {
   const b = map.getBounds();
-  return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
+  let west = b.getWest(), east = b.getEast();
+  // Leaflet reports unwrapped longitudes (e.g. -250..-30 after panning across
+  // the date line, or a span over 360° on a wide zoomed-out screen). Event
+  // longitudes are -180..180, so wrap the box into that range; inBbox()
+  // already handles west > east (a box crossing the date line).
+  if (east - west >= 360) { west = -180; east = 180; }
+  else {
+    const wrap = x => ((((x + 180) % 360) + 360) % 360) - 180;
+    west = wrap(west); east = wrap(east);
+    if (west === east) { west = -180; east = 180; }
+  }
+  return { west, south: b.getSouth(), east, north: b.getNorth() };
 }
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -2510,6 +2529,9 @@ const DataLoadSystem = {
     // Events
     w.entities.events = (window.HISTORY_EVENTS || []).map(e => ({
       id: e.id,
+      // `kind` is what Explain, notes, stars and related-events check for;
+      // bundled events only had `type`, so those features skipped them.
+      kind: 'event',
       type: 'event',
       subtype: e.cat,
       title: e.title,
@@ -2583,11 +2605,20 @@ const ViewportSystem = {
       // Compute h3 cells covering the viewport (approximate via bbox corners)
       if (w.derived.h3Available && window.h3 && typeof window.h3.polygonToCells === 'function') {
         const b = w.viewport.bbox;
-        const poly = [[b.north, b.west],[b.north, b.east],[b.south, b.east],[b.south, b.west]];
-        try {
-          const cells = window.h3.polygonToCells(poly, w.viewport.h3Resolution);
-          w.viewport.h3Cells = new Set(cells);
-        } catch (e) { w.viewport.h3Cells = new Set(); }
+        // H3 joins polygon corners the short way round the globe, so a view
+        // wider than 180° (zoomed out on a wide screen) turned into its
+        // opposite: only events OUTSIDE the view were shown. For wide views
+        // leave h3Cells empty; the FilterSystem then uses the plain bbox test.
+        const lonSpan = b.west <= b.east ? b.east - b.west : 360 - (b.west - b.east);
+        if (lonSpan >= 170) {
+          w.viewport.h3Cells = new Set();
+        } else {
+          const poly = [[b.north, b.west],[b.north, b.east],[b.south, b.east],[b.south, b.west]];
+          try {
+            const cells = window.h3.polygonToCells(poly, w.viewport.h3Resolution);
+            w.viewport.h3Cells = new Set(cells);
+          } catch (e) { w.viewport.h3Cells = new Set(); }
+        }
       }
       kernel.mark('viewport');
       kernel.schedule(80);
@@ -2642,7 +2673,7 @@ const FilterSystem = {
       const bb = w.viewport.bbox;
       if (bb) {
         const latBuf = (bb.north - bb.south) * 0.2;
-        const lonBuf = (bb.east - bb.west) * 0.2;
+        const lonBuf = (bb.west <= bb.east ? bb.east - bb.west : 360 - (bb.west - bb.east)) * 0.2;
         const minLat = bb.south - latBuf;
         const maxLat = bb.north + latBuf;
         const minLon = bb.west - lonBuf;
@@ -4646,8 +4677,10 @@ function applyHash() {
   const params = Object.fromEntries(hash.split('&').map(p => p.split('=')));
   if (params.y != null) { const y = parseInt(params.y, 10); if (Number.isFinite(y)) { world.time.year = y; const sl = document.getElementById('year-slider'); if (sl) sl.value = y; const yd = document.getElementById('year-display'); if (yd) yd.textContent = y < 0 ? y + ' BCE' : String(y); } }
   if (params.w != null) { const w = parseInt(params.w, 10); if (Number.isFinite(w) && w > 0) { world.time.window = w; const wi = document.getElementById('year-window'); if (wi) wi.value = w; } }
-  if (params.lat != null && params.lng != null && params.zoom != null) {
-    try { map.setView([parseFloat(params.lat), parseFloat(params.lng)], parseInt(params.zoom, 10)); } catch (_) {}
+  // Share links are written with `z` (see pushStateToHash); accept `zoom` too.
+  const zoomParam = params.z != null ? params.z : params.zoom;
+  if (params.lat != null && params.lng != null && zoomParam != null) {
+    try { map.setView([parseFloat(params.lat), parseFloat(params.lng)], parseFloat(zoomParam)); } catch (_) {}
   }
   if (params.cats) {
     const ids = new Set(params.cats.split(','));
@@ -6008,9 +6041,21 @@ async function runExternalLoaders() {
   try {
     if (enableWd) {
       srcStatus.textContent = 'Wikidata: querying SPARQL...';
+      // Progressive merge: put rows on the map in batches while the sweep runs.
+      let _wdLastRedraw = 0;
       const rows = await window.ExternalLoaders.wikidata.loadEvents({
         onProgress: (p) => {
-          if (p.stage === 'fetching') {
+          if (p.stage === 'partial') {
+            const n = mergeExternalEvents(p.rows, 'wikidata');
+            wdCount += n;
+            tally.wikidata.added = wdCount;
+            tally.wikidata.fetched = Math.max(tally.wikidata.fetched, p.count || 0);
+            renderTally();
+            if (n && Date.now() - _wdLastRedraw > 3000) {
+              _wdLastRedraw = Date.now();
+              kernel.mark('data'); kernel.mark('filters'); kernel.mark('timeRange'); kernel.schedule(0);
+            }
+          } else if (p.stage === 'fetching') {
             srcStatus.textContent = 'Wikidata: ' + p.bucket + ' ' + (p.classId || '') + ' ' + (p.shardRange || '') + ' (' + (p.index+1) + '/' + p.total + ')';
           } else if (p.stage === 'split') {
             // Sharder is recursively splitting a window that timed out or
@@ -6018,8 +6063,9 @@ async function runExternalLoaders() {
             // appear frozen on a long-running outer shard.
             srcStatus.textContent = 'Wikidata: splitting ' + p.classId + ' ' + p.shardRange + ' at ' + p.mid + ' (' + (p.reason || '') + ')';
           } else if (p.stage === 'progress') {
-            // Live running count from inside the recursive sharder
-            tally.wikidata.fetched = p.count;
+            // Live running count from inside the recursive sharder (per class,
+            // so never let it lower the overall running total).
+            tally.wikidata.fetched = Math.max(tally.wikidata.fetched, p.count || 0);
             renderTally();
           } else if (p.stage === 'qlever') {
             srcStatus.textContent = 'Wikidata: QLever ' + p.classId + ' ' + p.shardRange + ' (' + p.count + ' rows)';
@@ -6057,8 +6103,19 @@ async function runExternalLoaders() {
         }
       });
       tally.wikidata.fetched = rows.length;
-      wdCount = mergeExternalEvents(rows, 'wikidata');
+      wdCount += mergeExternalEvents(rows, 'wikidata');
       tally.wikidata.added = wdCount;
+      // Rows merged early may still carry placeholder titles ("Wikidata Q123")
+      // that the loader's label backfill has since fixed: copy the real titles.
+      {
+        const byId = new Map(rows.map(r => [r.id, r]));
+        for (const e of world.entities.events) {
+          if (e.refs && e.refs.source === 'wikidata' && /^Wikidata Q\d+$/.test(e.title)) {
+            const r = byId.get(e.id);
+            if (r && r.title && r.title !== e.title) e.title = r.title;
+          }
+        }
+      }
       mergedSources.add('wikidata');
       memBatch.push.apply(memBatch, rows);
       renderTally();
@@ -7651,7 +7708,7 @@ updateAnnotationCounter();
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then(reg => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
       console.log('[PWA] SW registered, scope:', reg.scope);
     }).catch(err => {
       console.warn('[PWA] SW registration failed:', err);

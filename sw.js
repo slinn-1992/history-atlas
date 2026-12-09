@@ -1,11 +1,15 @@
-const CACHE_NAME = 'history-atlas-v1';
+// v2 (Dec 2026): Carto basemap replaced by Esri; bumping the name clears old
+// caches that may hold Carto "API KEY REQUIRED" tiles.
+const CACHE_NAME = 'history-atlas-v2';
+// Relative paths so the cache also works when hosted in a sub-folder
+// (e.g. GitHub Pages at /history-atlas/).
 const STATIC_ASSETS = [
-  '/',
-  '/history-atlas.html',
-  '/data/external-loaders.js',
-  '/data/cesium-mode.js',
-  '/data/history-events.js',
-  '/data/places-gazetteer.js',
+  './',
+  './history-atlas.html',
+  './data/external-loaders.js',
+  './data/cesium-mode.js',
+  './data/history-events.js',
+  './data/gazetteer.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet-src.js',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css',
@@ -16,7 +20,7 @@ const STATIC_ASSETS = [
 // Tile domains to cache with a network-first strategy
 const TILE_ORIGINS = [
   'tile.openstreetmap.org',
-  'basemaps.cartocdn.com',
+  'server.arcgisonline.com',
   'firms.modaps.eosdis.nasa.gov',
   'gibs.earthdata.nasa.gov',
   'mesonet.agron.iastate.edu',

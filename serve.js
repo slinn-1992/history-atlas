@@ -24,12 +24,29 @@ const path = require('path');
 const url = require('url');
 const { spawn } = require('child_process');
 
-const PORT = 8765;
+const PORT = Number(process.env.PORT) || 8765;   // DEPLOY.md documents PORT=3000 node serve.js
 
 // MemPalace bridge config. /memory/* endpoints respond 503 with
 // { error: 'memory_offline' } when the child can't be spawned or crashes.
-const MEMPALACE_CMD = process.env.MEMPALACE_CMD || 'mempalace-mcp';
-const MEMPALACE_PALACE = process.env.MEMPALACE_PALACE || __dirname;
+// Defaults: the palace is the ./memory folder that ships with the project, and
+// on Windows we look in the per-user Python installs for mempalace-mcp.exe,
+// because pip's Scripts folder is often not on PATH.
+function findMempalaceCmd() {
+  if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) return 'mempalace-mcp';
+  const roots = [path.join(process.env.LOCALAPPDATA, 'Python'), path.join(process.env.LOCALAPPDATA, 'Programs', 'Python')];
+  for (const root of roots) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(root); } catch (_) { continue; }
+    for (const d of dirs.sort().reverse()) {
+      const exe = path.join(root, d, 'Scripts', 'mempalace-mcp.exe');
+      if (fs.existsSync(exe)) return exe;
+    }
+  }
+  return 'mempalace-mcp';
+}
+const MEMPALACE_CMD = process.env.MEMPALACE_CMD || findMempalaceCmd();
+const MEMPALACE_PALACE = process.env.MEMPALACE_PALACE ||
+  (fs.existsSync(path.join(__dirname, 'memory', 'chroma.sqlite3')) ? path.join(__dirname, 'memory') : __dirname);
 const ROOT = __dirname;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -49,6 +66,8 @@ const MIME = {
 
 const PROXIES = [
   { prefix: '/met-api/', target: 'https://collectionapi.metmuseum.org/public/collection/v1/' },
+  // /v1/search was retired 2026-10-01; search now lives on /v1.1/.
+  { prefix: '/met-search/', target: 'https://collectionapi.metmuseum.org/public/collection/v1.1/' },
   { prefix: '/si-api/',  target: 'https://api.si.edu/openaccess/api/v1.0/' }
 ];
 

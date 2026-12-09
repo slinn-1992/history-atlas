@@ -2,7 +2,7 @@
   "name": "History Atlas",
   "short_name": "HistoryAtlas",
   "description": "Interactive historical world map — explore events, people, and empires across time.",
-  "start_url": "/history-atlas.html",
+  "start_url": "./history-atlas.html",
   "display": "standalone",
   "background_color": "#0f1419",
   "theme_color": "#40a0ff",
@@ -18,12 +18,12 @@
   "shortcuts": [
     {
       "name": "Modern era",
-      "url": "/history-atlas.html#y=1975&w=50",
+      "url": "./history-atlas.html#y=1975&w=50",
       "description": "Jump to the modern era"
     },
     {
       "name": "Ancient world",
-      "url": "/history-atlas.html#y=-500&w=500",
+      "url": "./history-atlas.html#y=-500&w=500",
       "description": "Jump to antiquity"
     }
   ]

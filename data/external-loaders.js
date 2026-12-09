@@ -449,6 +449,7 @@
 
 
     function absorbRows(rows, bucketCat) {
+      const startLen = results.length;
       for (const row of rows) {
         const qidUri = row.event && row.event.value;
         if (!qidUri) continue;
@@ -480,6 +481,7 @@
           url: 'https://www.wikidata.org/wiki/' + qid
         });
       }
+      return results.slice(startLen);
     }
 
     // Build a flat job list: every (bucket, class, shard) triple, for both
@@ -557,7 +559,10 @@
             job.buildFn, job.classId, job.shard.lo, job.shard.hi, perClassPerShardLimit,
             { directFn: job.directFn, onProgress: onProgress, tag: job.tag }
           );
-          absorbRows(rows, job.kind === 'inception' ? job.bucket.replace(' (inception)', '') : job.bucket);
+          const fresh = absorbRows(rows, job.kind === 'inception' ? job.bucket.replace(' (inception)', '') : job.bucket);
+          // Hand new rows to the app as they arrive, so the map fills in
+          // during the (long) full sweep instead of only at the very end.
+          if (fresh.length && onProgress) onProgress({ stage: 'partial', rows: fresh, count: results.length });
           if (results.length && Date.now() - lastSaveAt > 10000) {
             cacheSet(cacheName, results);
             lastSaveAt = Date.now();
@@ -666,16 +671,23 @@
   const MET_ENDPOINT = (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
     ? '/met-api'
     : 'https://collectionapi.metmuseum.org/public/collection/v1';
+  // The Met retired /v1/search on 2026-10-01. Its replacement, /v1.1/search,
+  // takes the same filters but pages results (default 100; we ask for 500).
+  // Object lookups stay on /v1/objects.
+  const MET_SEARCH_ENDPOINT = (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
+    ? '/met-search'
+    : 'https://collectionapi.metmuseum.org/public/collection/v1.1';
 
   async function metSearch(query, opts) {
     opts = opts || {};
     const params = new URLSearchParams();
     params.set('q', query);
+    params.set('limit', String(opts.limit || 500));
     params.set('hasImages', 'true');
     if (opts.geoLocation) params.set('geoLocation', opts.geoLocation);
     if (opts.dateBegin != null) params.set('dateBegin', String(opts.dateBegin));
     if (opts.dateEnd != null) params.set('dateEnd', String(opts.dateEnd));
-    const r = await fetch(MET_ENDPOINT + '/search?' + params.toString());
+    const r = await fetch(MET_SEARCH_ENDPOINT + '/search?' + params.toString());
     if (!r.ok) throw new Error('Met search HTTP ' + r.status);
     return r.json();
   }
@@ -789,7 +801,8 @@
         params.set('q', '*');
         params.set('geoLocation', country);
         params.set('hasImages', 'true');
-        const r = await metFetch(MET_ENDPOINT + '/search?' + params.toString());
+        params.set('limit', String(Math.max(maxPerCountry, 100)));
+        const r = await metFetch(MET_SEARCH_ENDPOINT + '/search?' + params.toString());
         if (!r.ok) throw new Error('Met search HTTP ' + r.status);
         const j = await r.json();
         ids = (j.objectIDs || []).slice(0, maxPerCountry);

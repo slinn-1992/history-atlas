@@ -3,7 +3,7 @@ fmt: dense/compressed; not for human reading; resume-context for AI assistants
 
 ## paths
 proj=`D:\Storage Libraries\Documents\Projects\worldatlas\`
-files: history-atlas.html (~6738L,4 inline scripts), data/external-loaders.js (~1757L,?v=22), data/cesium-mode.js (~12KB,?v=6), serve.js (~16KB), data/history-events.js (bundled HISTORY_EVENTS), data/places-gazetteer.js (window.GAZETTEER), serve.bat, memory/ (mempalace palace dir)
+files: history-atlas.html (~7700L,5 inline scripts), data/external-loaders.js (~1757L,?v=22), data/cesium-mode.js (~12KB,?v=6), serve.js (~16KB), data/history-events.js (bundled HISTORY_EVENTS), data/places-gazetteer.js (window.GAZETTEER), serve.bat, memory/ (mempalace palace dir)
 note: large files truncate at edits >~49KB → use python heredoc rebuilds via mcp__workspace__bash. file-end has been rebuilt 5×; current ending: `}  // end of initApp()` then `</script></body></html>`
 
 ## stack
@@ -82,6 +82,16 @@ Out-of-Africa, Polynesian Expansion, Silk Road E+W, Viking Atlantic+Russia, Mong
 ## cesium-mode.js
 window.HistoryAtlas3D={show,hide,toggle,sync,useIonToken,setImagery,viewer}. CESIUM_VERSION='1.117'. Imagery picker radios: Esri Satellite / OSM / GIBS. Cesium Ion token UI (localStorage). 750ms poll sync. didFitOnce flag for first flyTo.
 
+## 2026-12-09 wake-up pass (after 7 months idle)
+- basemap: Carto now returns "API KEY REQUIRED" tiles → default = Esri Dark Gray Canvas (base+reference layerGroup); alternates Satellite (Esri), OSM. sw.js TILE_ORIGINS updated, CACHE_NAME v2.
+- FIX viewport filter: h3.polygonToCells on a bbox >180° wide picks the complement → only events OUTSIDE the view were shown (zoom 3 on wide screens: 5 visible instead of 3288). ViewportSystem now skips h3 when lonSpan>=170 (bbox fallback); currentBounds() wraps lon into -180..180 (span>=360 → whole world); 500-cull lonBuf handles wrapped boxes.
+- Wikidata: loader emits {stage:'partial', rows} per finished job; runExternalLoaders merges progressively (redraw ≤ every 3 s) and copies backfilled labels onto early-merged placeholder titles. Before: 0 events after 4 min; after: ~7.8k at 45 s.
+- Met: /v1/search retired 2026-10-01 → MET_SEARCH_ENDPOINT (/met-search proxy → v1.1, limit param). Objects still v1.
+- serve.js: PORT env honoured; MEMPALACE_PALACE defaults to ./memory; MEMPALACE_CMD auto-found under %LOCALAPPDATA%\Python\*\Scripts. serve.bat finds Program Files node when not on PATH, honours PORT, CRLF.
+- PWA paths made relative (manifest start_url/shortcuts, manifest link, sw register, sw STATIC_ASSETS) so install/offline works under GitHub Pages /history-atlas/.
+- header subtitle prototype → alpha; welcome text honest about ~320 bundled events; og-image.png (1200×630) + og/twitter image tags.
+- external-loaders.js?v=25.
+
 ## tasks completed (1–52)
 1-32: bundled events, categories, search, empires, kernel, H3, renderer, gazetteer, GEDCOM, heatmap, Wikidata SPARQL, museum APIs, Wikipedia GeoSearch, tally, source toggles, window expansion, Met images, SI 3D, source diff markers, thumbnails.
 33: restore Q-IDs; 34: recursive shard splitting; 35: QLever fallback; 36: MemPalace bridge; 37: per-loader persist; 38: smoke verify; 39: 4-worker parallelize; 40: label-backfill; 41: SI api-key UI; 42: hidden-by-window expander; 43: auto-seed; 44: markercluster; 45: semantic search.
@@ -101,10 +111,11 @@ PowerShell:
   `$env:Path += ";C:\Users\slinn\AppData\Local\Python\pythoncore-3.14-64\Scripts"`
   `$env:MEMPALACE_PALACE = "D:\Storage Libraries\Documents\Projects\worldatlas\memory"`
   `cd "D:\Storage Libraries\Documents\Projects\worldatlas"`
-  `node serve.js`
+  `node serve.js`   (or just double-click serve.bat; node.exe is at C:\Program Files
+odejs and not on PATH)
 Browser: http://localhost:8765/history-atlas.html (or `?bust=N`)
 
-## env mounts (workspace bash)
+## env mounts (workspace bash) — OLD Cowork sessions (May 2026); not used since
 /sessions/youthful-dreamy-darwin/mnt/worldatlas/ ↔ project root (NOTE: session name changes each restart — always check system prompt for current mount path)
 /sessions/youthful-dreamy-darwin/mnt/outputs/ ↔ scratch
 

@@ -6,13 +6,13 @@ Everything except Met Museum / Smithsonian artifact loaders:
 
 | Feature | Static hosting | With serve.js |
 |---|---|---|
-| 500+ bundled historical events | ✅ | ✅ |
+| ~320 bundled historical events | ✅ | ✅ |
 | Wikidata live queries | ✅ | ✅ |
 | Wikipedia summaries | ✅ | ✅ |
 | EONET / USGS live data | ✅ | ✅ |
 | 3D CesiumJS globe | ✅ | ✅ |
 | All export / import / bookmarks | ✅ | ✅ |
-| Met Museum artifacts | ❌ (CORS) | ✅ |
+| Met Museum artifacts | ✅ (Met now sends CORS headers) | ✅ |
 | Smithsonian Open Access | ❌ (CORS) | ✅ |
 | MemPalace semantic memory | ❌ | ✅ |
 
@@ -31,7 +31,8 @@ data/
   external-loaders.js
   cesium-mode.js
   history-events.js
-  places-gazetteer.js
+  gazetteer.js
+og-image.png
 ```
 
 ### GitHub Pages (free, 1 minute setup)
@@ -97,7 +98,7 @@ Then deploy via their GitHub integration or CLI.
 
 - **Your name / contact**: Edit the welcome modal in `history-atlas.html` (search for `id="welcome-panel"`)
 - **Default year**: Change `value="1900"` on `#year-slider` in the HTML
-- **OG image**: Replace the `og:image` meta tag URL with a screenshot of your app
+- **OG image**: `og-image.png` (1200×630) is used for link previews; the `og:image` URL points at the GitHub Pages copy
 - **Met/SI proxies**: If you have a Node backend, keep `serve.js`; otherwise those loaders silently degrade
 
 ---
@@ -107,3 +108,19 @@ Then deploy via their GitHub integration or CLI.
 1. Open the app at a good view (e.g. ancient Mediterranean, year 500 BCE)
 2. Press **📷** in the top bar to download a PNG
 3. Host the PNG and update `<meta property="og:image">` in the `<head>`
+
+---
+
+## External services that changed (checked 2026-12-09)
+
+- **Carto basemaps** began returning "API KEY REQUIRED" tiles to keyless requests in late 2026. The default basemap is now Esri Dark Gray Canvas (no key); Satellite (Esri) and OpenStreetMap are alternates.
+- **Met Museum** retired `/public/collection/v1/search` on 2026-10-01. Searches now go to `/v1.1/search` (paged; we ask for up to 500). `serve.js` proxies it at `/met-search/*`; object lookups stay on `/met-api/*` (v1).
+- The Met's firewall still answers 403 for some country searches (e.g. Italy, Turkey, Iran, Iraq); the loader skips those.
+
+## Running locally on Windows
+
+Double-click `serve.bat`. It finds Node even when Node is not on PATH (`C:\Program Files
+odejs
+ode.exe`).
+Set `PORT` first to use another port (`set PORT=8799` then `serve.bat`).
+`serve.js` finds `mempalace-mcp.exe` in the per-user Python installs and uses the `memory/` folder as the palace, so the memory features work without extra setup.

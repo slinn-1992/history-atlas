@@ -11,11 +11,15 @@ echo ============================================================
 echo  Folder: %CD%
 echo.
 
-set "PORT=8765"
+if not defined PORT set "PORT=8765"
 set "URL=http://localhost:%PORT%/history-atlas.html"
 
 REM ----- Prefer Node + serve.js (proxies for Met / Smithsonian work) -----
+REM Node is often installed without being on PATH: fall back to the usual folder.
+set "NODEBIN=node"
 where node >nul 2>nul
+if not %errorlevel%==0 if exist "%ProgramFiles%\nodejs\node.exe" set "NODEBIN=%ProgramFiles%\nodejs\node.exe"
+"!NODEBIN!" --version >nul 2>nul
 if %errorlevel%==0 (
     if exist "%~dp0serve.js" (
         echo Using: node serve.js  ^(with API proxies^)
@@ -24,7 +28,7 @@ if %errorlevel%==0 (
         echo Press Ctrl+C in this window to stop the server.
         echo ============================================================
         echo.
-        node serve.js
+        "!NODEBIN!" serve.js
         goto :end
     )
 )
