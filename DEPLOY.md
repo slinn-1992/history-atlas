@@ -12,7 +12,7 @@ Everything except Met Museum / Smithsonian artifact loaders:
 | EONET / USGS live data | ✅ | ✅ |
 | 3D CesiumJS globe | ✅ | ✅ |
 | All export / import / bookmarks | ✅ | ✅ |
-| Met Museum artifacts | ✅ (Met now sends CORS headers) | ✅ |
+| Met Museum artifacts | ✅ (Met now sends CORS headers; its rate limiter drops some object requests) | ✅ |
 | Smithsonian Open Access | ❌ (CORS) | ✅ |
 | MemPalace semantic memory | ❌ | ✅ |
 
